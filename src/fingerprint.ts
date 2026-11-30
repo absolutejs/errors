@@ -97,6 +97,25 @@ const normalizeMessage = (name: string, message: string): string => {
     200,
   );
 };
+// Keep only known DOM/Vue member names; arbitrary quoted application keys stay private.
+const NATIVE_DISPLAY_MEMBERS = new Set([
+  "nextSibling",
+  "parentNode",
+  "__vnode",
+]);
+const nativePropertyDisplay = (
+  name: string,
+  message: string,
+): string | undefined => {
+  if (name !== "TypeError") return undefined;
+  const match =
+    /^Cannot (?:read properties of (?:null|undefined) \(reading|set properties of (?:null|undefined) \(setting) '([A-Za-z_$][\w$]{0,63})'\)$/u.exec(
+      message,
+    );
+  return match?.[1] !== undefined && NATIVE_DISPLAY_MEMBERS.has(match[1])
+    ? message
+    : undefined;
+};
 const displayMessage = (message: string): string =>
   stripQuoted(message).slice(0, 200);
 
@@ -110,7 +129,7 @@ const displayMessage = (message: string): string =>
 export const issueTitle = (name: string, message: string): string =>
   (message === ""
     ? name
-    : `${name}: ${nativeMemberAccess(name, message) ?? displayMessage(resourceMessage(name, message))}`
+    : `${name}: ${nativePropertyDisplay(name, message) ?? nativeMemberAccess(name, message) ?? displayMessage(resourceMessage(name, message))}`
   ).slice(0, 300);
 
 /** Derive an issue culprit (top user stack frame) from a stack trace. */
