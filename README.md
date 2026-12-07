@@ -313,3 +313,14 @@ source remain redacted. This improves diagnosis; it does not classify browser
 injections or suppress application errors. Existing stored issues are not migrated,
 and these signatures can create new issues after upgrade. Explicit `groupingKey`
 behavior is unchanged.
+
+### Native browser report attribution
+
+`browserReportsEnvelope` uses `@absolutejs/beacon/reporting` so native deliveries
+and Beacon's opt-in `browserReportGrouping: "reporting-api"` mode share issue keys.
+Set `includeUserAgent: true` to retain bounded browser identification, and pass
+`userAgent` from the reporting request header as a fallback. A report's own
+`user_agent` always takes precedence: delivery may be delayed or use a different
+browser context. No member or session is inferred from the delivery request.
+Source URL, line and column are retained when supplied; absent attribution is
+explicitly marked unavailable. Raw event counts may include both delivery paths.

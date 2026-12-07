@@ -100,3 +100,73 @@ test("excludes extension-owned policy reports without hiding first-party paths o
     )?.events,
   ).toHaveLength(1);
 });
+
+test("preserves original browser attribution with a bounded request-header fallback", () => {
+  const options = {
+    project: "test",
+    includeUserAgent: true,
+    userAgent: "Delivery browser",
+  };
+  const report = {
+    type: "deprecation",
+    url: "https://app.test/",
+    user_agent: "Original browser",
+    body: { id: "PersistentQuotaType", lineNumber: 2262, columnNumber: 49 },
+  };
+  const event = browserReportsEnvelope([report], options, 1000)?.events[0];
+  expect(event?.tags).toMatchObject({
+    userAgent: "Original browser",
+    userAgentSource: "report",
+    reportSource: "unavailable",
+    sourceLine: "2262",
+    sourceColumn: "49",
+    reportDelivery: "reporting-api",
+  });
+  expect(event?.extra?.sessionId).toBeUndefined();
+  expect(
+    browserReportsEnvelope([{ ...report, user_agent: undefined }], options)
+      ?.events[0]?.tags,
+  ).toMatchObject({
+    userAgent: "Delivery browser",
+    userAgentSource: "delivery",
+  });
+  expect(
+    browserReportsEnvelope([report], { project: "test" })?.events[0]?.tags
+      ?.userAgent,
+  ).toBeUndefined();
+});
+
+test("native and observer conversions compute the same issue fingerprint", async () => {
+  const { browserReportEvent } = await import("@absolutejs/beacon/reporting");
+  const { computeFingerprint } = await import("../src/fingerprint");
+  const report = {
+    type: "deprecation",
+    url: "https://app.test/",
+    body: {
+      id: "PersistentQuotaType",
+      sourceFile: "https://vendor.test/script.js",
+      lineNumber: 2262,
+      columnNumber: 49,
+    },
+  };
+  const native = browserReportsEnvelope([report], { project: "test" })
+    ?.events[0];
+  const observed = browserReportEvent(report, { delivery: "observer" });
+  if (!native?.name || !native.message || !observed?.name || !observed.message)
+    throw Error("Missing report conversion");
+  expect(
+    await computeFingerprint({
+      name: native.name,
+      message: native.message,
+      groupingKey: native.groupingKey,
+    }),
+  ).toBe(
+    await computeFingerprint({
+      name: observed.name,
+      message: observed.message,
+      groupingKey: observed.groupingKey,
+    }),
+  );
+  expect(native.tags?.reportSource).toBe("third-party");
+  expect(native.extra?.reportBody).toEqual(observed.extra?.reportBody);
+});
