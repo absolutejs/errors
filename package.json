@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/errors",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "Effect-native, Sentry-equivalent exception capture for the AbsoluteJS substrate. createErrorTracker decorates @absolutejs/audit + @absolutejs/telemetry + a durable issue store; capture() returns a CaptureOutcome with per-sink delivery state + typed (Data.TaggedError) failures — errors-as-values. Plus /ingest (coalescing buffer + Schema-validated endpoint + drainer for browser beacon payloads) and /symbolicate (source-map stack rewriting). No vendor lock-in.",
   "repository": {
     "type": "git",
@@ -90,10 +90,10 @@
     "observability"
   ],
   "dependencies": {
-    "@absolutejs/beacon": "^0.7.0-beta.41",
-    "@absolutejs/handoff": "^0.1.1",
-    "@absolutejs/manifest": "^0.9.0",
-    "@sinclair/typebox": "^0.34.0"
+    "@absolutejs/beacon": "^0.7.0-beta.42",
+    "@absolutejs/handoff": "^0.1.2",
+    "@absolutejs/manifest": "^0.10.0",
+    "typebox": "^1.4.8"
   },
   "peerDependencies": {
     "@jridgewell/trace-mapping": ">=0.3.31 <0.4",
@@ -110,14 +110,13 @@
   },
   "devDependencies": {
     "@absolutejs/absolute": "0.20.0-beta.434",
-    "@absolutejs/changelog": "^0.9.0",
+    "@absolutejs/changelog": "^0.9.1",
     "@jridgewell/trace-mapping": "0.3.31",
     "@types/bun": "^1.3.14",
     "effect": "3.22.0",
     "elysia": "2.0.0-rc.0",
     "exact-mirror": "1.2.4",
     "prettier": "^3.8.3",
-    "typebox": "1.3.16",
     "typescript": "^5.9.0"
   }
 }
