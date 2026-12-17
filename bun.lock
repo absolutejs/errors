@@ -5,7 +5,7 @@
     "": {
       "name": "@absolutejs/errors",
       "dependencies": {
-        "@absolutejs/beacon": "^0.7.0-beta.42",
+        "@absolutejs/beacon": "^0.7.0-beta.46",
         "@absolutejs/handoff": "^0.1.2",
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -39,7 +39,7 @@
 
     "@absolutejs/auth": ["@absolutejs/auth@0.105.2", "", { "dependencies": { "@absolutejs/linked-providers": ">=0.0.6 <0.1.0", "@absolutejs/manifest": "^0.10.0", "@neondatabase/serverless": ">=1.0.0 <2.0.0", "@opentelemetry/api": ">=1.9.1 <2.0.0", "@simplewebauthn/browser": ">=13.3.0 <14.0.0", "citra": ">=0.31.0 <0.32.0", "typebox": "^1.3.16" }, "peerDependencies": { "@node-saml/node-saml": ">=5.1.0 <6", "@simplewebauthn/server": ">=13.3.2 <14", "drizzle-orm": ">=1.0.0-rc.4 <2", "elysia": "^2.0.0-rc.0", "react": ">=18 <20", "solid-js": ">=1.9.14 <2", "svelte": ">=5.56.7 <6", "vue": ">=3.5.40 <4" }, "optionalPeers": ["@node-saml/node-saml", "@simplewebauthn/server", "react", "solid-js", "svelte", "vue"], "bin": { "absolute-auth": "dist/cli/migrate.js" } }, "sha512-kIU9TWk/xtbz3Su+HmXqfNQ09GKgdk7a7jkSynm70MkrDbjSzvavHFh1hxT3fXtVjeO5jqdrMdT2ci1ipQlGsg=="],
 
-    "@absolutejs/beacon": ["@absolutejs/beacon@0.7.0-beta.42", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "web-vitals": ">=4" }, "optionalPeers": ["web-vitals"] }, "sha512-F5d0zpkpWZNjsl0s+mYdTsqFGpY64Di+mlTNA5z6Q0kgBc+89KJHyDlHUwgUd2/CQeYBLH9YmGSpaicw5O41iw=="],
+    "@absolutejs/beacon": ["@absolutejs/beacon@0.7.0-beta.46", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "web-vitals": ">=4" }, "optionalPeers": ["web-vitals"] }, "sha512-+M1siezoUXaL0M0fstjDmKcnAscUZ4uUHS298i8Dj9k1ATN5eCvQfz7CaDaIYcKWTY0YnOYIhM3xLurc+R/iWw=="],
 
     "@absolutejs/bvm": ["@absolutejs/bvm@0.1.5", "", { "optionalDependencies": { "@absolutejs/bvm-darwin-arm64": "0.1.5", "@absolutejs/bvm-darwin-x64": "0.1.5", "@absolutejs/bvm-linux-arm64": "0.1.5", "@absolutejs/bvm-linux-x64": "0.1.5", "@absolutejs/bvm-windows-arm64": "0.1.5", "@absolutejs/bvm-windows-x64": "0.1.5" }, "bin": { "bvm": "bin/bvm.js" } }, "sha512-QLI+2AjmC1TMP+1C+uMA3kSxd6ugow31xzxpWKL+b72rWDNolS9dxfeKRxq0v5ZAohTYFi5ttln9FCuxPHH5fw=="],
 

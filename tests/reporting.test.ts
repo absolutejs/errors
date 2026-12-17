@@ -170,3 +170,26 @@ test("native and observer conversions compute the same issue fingerprint", async
   expect(native.tags?.reportSource).toBe("third-party");
   expect(native.extra?.reportBody).toEqual(observed.extra?.reportBody);
 });
+
+test("native CSP delivery strips signed URLs, samples and policy nonces", () => {
+  const envelope = browserReportsEnvelope(
+    [
+      {
+        type: "csp-violation",
+        url: "https://app.test/?private",
+        body: {
+          effectiveDirective: "connect-src",
+          blockedURL: "https://upload.test/private?signature=private",
+          originalPolicy: "nonce-private",
+          sample: "private",
+        },
+      },
+    ],
+    { project: "test" },
+  );
+  expect(envelope?.events[0]?.extra?.reportBody).toMatchObject({
+    blockedURL: "https://upload.test",
+    effectiveDirective: "connect-src",
+  });
+  expect(JSON.stringify(envelope)).not.toContain("private");
+});
