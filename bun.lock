@@ -13,6 +13,7 @@
       "devDependencies": {
         "@absolutejs/absolute": "0.20.0-beta.434",
         "@absolutejs/changelog": "^0.9.1",
+        "@absolutejs/health": "0.7.0",
         "@jridgewell/trace-mapping": "0.3.31",
         "@types/bun": "^1.3.14",
         "effect": "3.22.0",
@@ -22,11 +23,13 @@
         "typescript": "^5.9.0",
       },
       "peerDependencies": {
+        "@absolutejs/health": ">=0.6.0 <0.8.0",
         "@jridgewell/trace-mapping": ">=0.3.31 <0.4",
         "effect": ">=3.22.0 <4",
         "elysia": "^2.0.0-rc.0",
       },
       "optionalPeers": [
+        "@absolutejs/health",
         "@jridgewell/trace-mapping",
         "elysia",
       ],
@@ -64,6 +67,8 @@
     "@absolutejs/devices-capacitor": ["@absolutejs/devices-capacitor@0.8.1", "", { "dependencies": { "@capacitor/app": "^8.0.0", "@capacitor/browser": "^8.0.0", "@capacitor/network": "^8.0.0", "@capacitor/preferences": "^8.0.0" }, "peerDependencies": { "@absolutejs/devices": "^0.7.0", "@capacitor/camera": ">=8.1 <9", "@capacitor/clipboard": ">=8 <9", "@capacitor/core": ">=8 <9", "@capacitor/file-viewer": ">=2 <3", "@capacitor/filesystem": ">=8.1 <9", "@capacitor/geolocation": ">=8.2 <9", "@capacitor/haptics": ">=8 <9", "@capacitor/keyboard": ">=8 <9", "@capacitor/local-notifications": ">=8.2 <8.3", "@capacitor/push-notifications": ">=8.1 <9", "@capacitor/share": ">=8 <9" }, "optionalPeers": ["@capacitor/camera", "@capacitor/clipboard", "@capacitor/file-viewer", "@capacitor/filesystem", "@capacitor/geolocation", "@capacitor/haptics", "@capacitor/keyboard", "@capacitor/local-notifications", "@capacitor/push-notifications", "@capacitor/share"] }, "sha512-CZBsF4rYVsKLNhGcdKuddfc2LPpR9VnLqHxDm0mImq25TEjSKxzmdHyCqcqW0BD2tkF/DjcQPAmIHlyNQ6B7dQ=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
+
+    "@absolutejs/health": ["@absolutejs/health@0.7.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-YwVdvUzld3Yy/pSi0T82/iroqI4n+JIQMqy6LqGJSSyoXIvpJYO0WFZ+MJtJLRzfpLXwDmwi3Bcoh5gQLk7YnQ=="],
 
     "@absolutejs/http": ["@absolutejs/http@0.0.1", "", {}, "sha512-RDdLerIjSDlFcNAsAJR7C7cXnSpVGBtls1+ieaPyW98SmLEgayeCHwn73oFvy7pY0KG2WwiyApgwMWGuvugBug=="],
 

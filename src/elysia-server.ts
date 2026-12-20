@@ -1,4 +1,5 @@
 import { Elysia, StatusMap } from "elysia";
+import { recordErrorsFailure, recordErrorsSuccess } from "./healthLog";
 
 const DEFAULT_MINIMUM_STATUS = 500;
 const DEFAULT_TRACE_HEADER = "x-trace-id";
@@ -159,10 +160,21 @@ export const mountServerErrorBoundary = (
   const captured = new WeakSet<Request>();
 
   const reportCaptureFailure = (error: unknown) => {
+    recordErrorsFailure("capture", "requests", error);
     try {
       options.onCaptureError?.(error);
     } catch {
       // Observability must never break the request it observes.
+    }
+  };
+
+  const traceIdOf = (context: ErrorsServerContext) => {
+    try {
+      return options.traceId?.(context) ?? generatedTraceId();
+    } catch (error) {
+      reportCaptureFailure(error);
+
+      return generatedTraceId();
     }
   };
 
@@ -189,6 +201,7 @@ export const mountServerErrorBoundary = (
           extra,
         ),
       );
+      recordErrorsSuccess("capture", "requests");
     } catch (captureError) {
       reportCaptureFailure(captureError);
     }
@@ -197,7 +210,7 @@ export const mountServerErrorBoundary = (
   return app
     .onRequest((rawContext) => {
       const context = rawContext as unknown as ErrorsServerContext;
-      const traceId = options.traceId?.(context) ?? generatedTraceId();
+      const traceId = traceIdOf(context);
       traces.set(context.request, traceId);
       if (traceHeader !== null && context.set?.headers !== undefined) {
         context.set.headers[traceHeader] = traceId;

@@ -12,6 +12,7 @@
  *
  * Optional peer: `@jridgewell/trace-mapping` (only needed for this subpath).
  */
+import { recordErrorsFailure, recordErrorsSuccess } from "./healthLog";
 import {
   AnyMap,
   originalPositionFor,
@@ -172,6 +173,10 @@ export const symbolicateStack = (
       let entry = maps.get(raw.file);
       if (entry === undefined) {
         entry = yield* Effect.either(buildTraceMap(raw.file, resolve));
+        // Many files have no map; only one that can't be read is a failure.
+        if (Either.isRight(entry)) recordErrorsSuccess("maps", "read");
+        else if (entry.left._tag !== "NoSourceMap")
+          recordErrorsFailure("maps", "read", entry.left);
         maps.set(raw.file, entry);
       }
 

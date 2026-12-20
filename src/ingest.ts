@@ -23,9 +23,18 @@
  * The endpoint, buffer, and drainer are framework-agnostic. Elysia mounting is
  * provided only by the combined `errorsPlugin` in `@absolutejs/errors/elysia`.
  */
-import { Data, Effect, Either, ParseResult, Schema } from "effect";
+import { Cause, Data, Effect, Either, ParseResult, Schema } from "effect";
 import { computeFingerprint } from "./fingerprint";
+import {
+  recordErrorsFailure,
+  recordErrorsProblem,
+  recordErrorsSuccess,
+  recordKeptErrors,
+  recordSeenErrors,
+  startErrorsWait,
+} from "./healthLog";
 import { redactTelemetryString, redactTelemetryValue } from "./redaction";
+import { IssueStoreQueryError } from "./index";
 import type {
   CoalescedGroup,
   IssueLevel,
@@ -102,6 +111,7 @@ export const createInMemoryEventBuffer = (
   const groups = new Map<string, Accumulator>();
   let pendingEvents = 0;
   let droppedGroups = 0;
+  let collected: (() => void) | undefined;
 
   const push = (event: StoredEvent): void => {
     const key = groupKey(event);
@@ -109,8 +119,10 @@ export const createInMemoryEventBuffer = (
     if (acc === undefined) {
       if (groups.size >= maxGroups) {
         droppedGroups += 1; // backpressure: bound memory, shed load
+        recordKeptErrors(0, 1);
         return;
       }
+      collected ??= startErrorsWait("waiting");
       groups.set(key, {
         firstSeen: event.at,
         lastSeen: event.at,
@@ -146,6 +158,8 @@ export const createInMemoryEventBuffer = (
       });
     }
     groups.clear();
+    collected?.();
+    collected = undefined;
     pendingEvents = 0;
     return out;
   };
@@ -427,8 +441,23 @@ export const createIngestEndpoint = (
         options.buffer.push(toStored(event, envelope, fingerprint, now));
       }
 
+      recordSeenErrors("browser", envelope.events.length);
+
       return { accepted: envelope.events.length, project: envelope.project };
-    });
+    }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => recordErrorsSuccess("ingest", "events")),
+      ),
+      // Apart from our own failures: anyone can send nonsense.
+      Effect.tapError(() =>
+        Effect.sync(() => recordErrorsProblem("ingest", "refused", "rejected")),
+      ),
+      Effect.tapDefect((cause) =>
+        Effect.sync(() =>
+          recordErrorsFailure("ingest", "events", Cause.squash(cause)),
+        ),
+      ),
+    );
 
   return { ingest };
 };
@@ -471,6 +500,17 @@ export type Drainer = {
   /** Stop the interval and do a final flush (call on graceful shutdown). */
   stop: () => Promise<FlushResult>;
 };
+
+type Held = {
+  /** Flushes it failed in while other groups got through. */
+  failures: number;
+  group: CoalescedGroup;
+};
+const MAX_HELD_GROUPS = 10_000;
+const MAX_GROUP_FAILURES = 5;
+const STORE_DOWN_AFTER = 3;
+const FIRST_RETRY_MS = 1_000;
+const LAST_RETRY_MS = 30_000;
 
 export const createDrainer = (options: DrainerOptions): Drainer => {
   const intervalMs = options.intervalMs ?? 500;
@@ -557,41 +597,148 @@ export const createDrainer = (options: DrainerOptions): Drainer => {
     return [...merged.values()];
   };
 
-  const flush = (): Effect.Effect<FlushResult> =>
+  /* Groups the store refused, kept for the next flush. */
+  let held: Held[] = [];
+
+  const hold = (group: CoalescedGroup, failures: number) => {
+    if (held.length >= MAX_HELD_GROUPS || failures >= MAX_GROUP_FAILURES)
+      recordKeptErrors(0, group.occurrences);
+    else held.push({ failures, group });
+  };
+
+  const alert = (upsert: IssueUpsertResult) =>
     Effect.gen(function* () {
-      const rawGroups = buffer.drain();
-      const groups = mergeCanonicalGroups(
-        yield* Effect.all(rawGroups.map(canonicalize)),
+      // A throwing onIssue must not break the flush.
+      const alerted = yield* Effect.either(
+        Effect.tryPromise({
+          catch: (cause) => cause,
+          try: () => Promise.resolve(options.onIssue?.(upsert)),
+        }),
       );
+      if (Either.isRight(alerted)) recordErrorsSuccess("alerts", "onIssue");
+      else recordErrorsFailure("alerts", "onIssue", alerted.left);
+    });
+
+  const reportFailure = (error: IssueStoreError) => {
+    try {
+      options.onError?.(error);
+    } catch (hookError) {
+      console.error("[errors] drainer onError threw:", hookError);
+    }
+  };
+
+  /* A `prepare` that dies costs its group the source map, not its existence. */
+  const prepared = (group: CoalescedGroup) =>
+    canonicalize(group).pipe(
+      Effect.catchAllDefect((cause) =>
+        Effect.sync(() => {
+          recordErrorsFailure("maps", "prepare", cause);
+
+          return group;
+        }),
+      ),
+    );
+
+  const write = (group: CoalescedGroup) => {
+    const done = startErrorsWait("storage");
+
+    return Effect.either(
+      Effect.suspend(() => persist(group)).pipe(
+        Effect.catchAllDefect((cause) =>
+          Effect.fail(new IssueStoreQueryError({ cause, op: "drain" })),
+        ),
+        Effect.ensuring(Effect.sync(done)),
+      ),
+    );
+  };
+
+  const flushOnce = (): Effect.Effect<FlushResult> =>
+    Effect.gen(function* () {
+      const waiting = held;
+      held = [];
+      const before = new Map(
+        waiting.map(({ failures, group }) => [
+          groupKey(group.representative),
+          failures,
+        ]),
+      );
+      const fresh = yield* Effect.all(buffer.drain().map(prepared));
+      const groups = mergeCanonicalGroups([
+        ...waiting.map(({ group }) => group),
+        ...fresh,
+      ]);
+      const refused: CoalescedGroup[] = [];
       let occurrences = 0;
       let failures = 0;
+      let failedInRow = 0;
       for (const group of groups) {
-        const result = yield* Effect.either(persist(group));
+        // The store is down: waiting for every group to time out helps nobody.
+        if (failedInRow >= STORE_DOWN_AFTER) {
+          failures += 1;
+          refused.push(group);
+          continue;
+        }
+        const result = yield* write(group);
         if (Either.isRight(result)) {
+          failedInRow = 0;
           occurrences += group.occurrences;
+          recordErrorsSuccess("storage", "browser");
+          recordKeptErrors(group.occurrences, 0);
           const upsert = result.right;
           if (
             (upsert.isNew || upsert.isRegression) &&
             options.onIssue !== undefined
-          ) {
-            // A throwing onIssue must not break the flush.
-            yield* Effect.either(
-              Effect.tryPromise({
-                catch: (cause) => cause,
-                try: () => Promise.resolve(options.onIssue!(upsert)),
-              }),
-            );
-          }
+          )
+            yield* alert(upsert);
         } else {
           failures += 1;
-          options.onError?.(result.left);
+          failedInRow += 1;
+          recordErrorsFailure("storage", "browser", result.left);
+          // It can't be written as it is, now or later.
+          if (result.left._tag === "IssueStoreSerializationError")
+            recordKeptErrors(0, group.occurrences);
+          else refused.push(group);
+          reportFailure(result.left);
         }
       }
+      // Only a group that fails while others get through is to blame itself.
+      const alone = failures < groups.length ? 1 : 0;
+      for (const group of refused)
+        hold(group, (before.get(groupKey(group.representative)) ?? 0) + alone);
+      if (failures > 0 && alone === 0) {
+        outage = Math.min(outage * 2 || FIRST_RETRY_MS, LAST_RETRY_MS);
+        retryAt = Date.now() + outage;
+      } else outage = 0;
+
       return { failures, groups: groups.length, occurrences };
     });
 
+  let outage = 0;
+  let retryAt = 0;
+  /* One flush at a time, so a slow store isn't asked twice and a shutdown waits
+   * for the one that is running. */
+  let last: Promise<unknown> = Promise.resolve();
+  let running = 0;
+  const flush = (): Effect.Effect<FlushResult> =>
+    Effect.promise(() => {
+      running += 1;
+      const next = last.then(() => Effect.runPromise(flushOnce()));
+      last = next
+        .catch(() => undefined)
+        .then(() => {
+          running -= 1;
+        });
+
+      return next;
+    });
+
   const timer = setInterval(() => {
-    void Effect.runPromise(flush());
+    if (running > 0 || Date.now() < (outage > 0 ? retryAt : 0)) return;
+    if (held.length === 0 && buffer.stats().groups === 0) return;
+    void Effect.runPromise(flush()).catch((error: unknown) => {
+      recordErrorsFailure("storage", "browser", error);
+      console.error("[errors] flushing browser errors failed:", error);
+    });
   }, intervalMs);
   // Don't keep the process alive solely for the drainer.
   (timer as { unref?: () => void }).unref?.();

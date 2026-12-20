@@ -25,6 +25,13 @@
 import type { HandoffSummary } from "@absolutejs/handoff";
 import { Data, Effect, Either, Option } from "effect";
 import {
+  recordErrorsFailure,
+  recordErrorsSuccess,
+  recordKeptErrors,
+  recordSeenErrors,
+  startErrorsWait,
+} from "./healthLog";
+import {
   computeFingerprint,
   FALLBACK_FINGERPRINT,
   issueCulprit,
@@ -692,6 +699,15 @@ const stackWithCauses = (
 // createErrorTracker
 // =============================================================================
 
+/** Which health check each sink belongs to. */
+const SERIES = {
+  audit: "sinks",
+  fingerprint: "sinks",
+  onIssue: "alerts",
+  store: "storage",
+  tracer: "sinks",
+} as const;
+
 const incrementCapped = (
   map: Record<string, number>,
   key: string,
@@ -835,7 +851,17 @@ export const createErrorTracker = (
         failures.push(failure);
         delivered[sink] = "failed";
         counters.captureErrors += 1;
+        recordErrorsFailure(
+          SERIES[sink],
+          sink === "store" ? "captures" : sink,
+          failure,
+        );
       };
+      const landed = (sink: SinkName): void => {
+        delivered[sink] = "ok";
+        recordErrorsSuccess(SERIES[sink], sink === "store" ? "captures" : sink);
+      };
+      recordSeenErrors("server");
 
       // --- fingerprint (total: a failure falls back, never aborts) ---
       const fpResult = yield* Effect.either(
@@ -879,7 +905,7 @@ export const createErrorTracker = (
             try: () => doTrace(error, enrichedContext),
           }),
         );
-        if (Either.isRight(traced)) delivered.tracer = "ok";
+        if (Either.isRight(traced)) landed("tracer");
         else note(traced.left, "tracer");
       }
 
@@ -892,22 +918,33 @@ export const createErrorTracker = (
               Promise.resolve(options.audit!.append(buildAuditEvent(event))),
           }),
         );
-        if (Either.isRight(audited)) delivered.audit = "ok";
+        if (Either.isRight(audited)) landed("audit");
         else note(audited.left, "audit");
       }
 
       // --- durable store (typed E channel) + onIssue alert ---
       let issue: IssueUpsertResult | undefined;
       if (options.store !== undefined) {
+        const store = options.store;
+        const done = startErrorsWait("storage");
+        // A store that throws instead of failing must not break capture either.
         const recorded = yield* Effect.either(
-          options
-            .store!.record(buildStored(event))
-            .pipe(Effect.mapError((cause) => new StoreFailure({ cause }))),
+          Effect.suspend(() => store.record(buildStored(event))).pipe(
+            Effect.catchAllDefect((cause) =>
+              Effect.fail(new IssueStoreQueryError({ cause, op: "record" })),
+            ),
+            Effect.mapError((cause) => new StoreFailure({ cause })),
+            Effect.ensuring(Effect.sync(done)),
+          ),
+        );
+        recordKeptErrors(
+          Either.isRight(recorded) ? 1 : 0,
+          Either.isLeft(recorded) ? 1 : 0,
         );
         if (Either.isLeft(recorded)) {
           note(recorded.left, "store");
         } else {
-          delivered.store = "ok";
+          landed("store");
           issue = recorded.right;
           if (
             (issue.isNew || issue.isRegression) &&
@@ -919,7 +956,7 @@ export const createErrorTracker = (
                 try: () => Promise.resolve(options.onIssue!(issue!)),
               }),
             );
-            if (Either.isRight(alerted)) delivered.onIssue = "ok";
+            if (Either.isRight(alerted)) landed("onIssue");
             else note(alerted.left, "onIssue");
           }
         }

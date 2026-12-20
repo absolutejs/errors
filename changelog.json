@@ -6,6 +6,35 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "The drainer lost every browser error it held when the issue store refused them. It now keeps up to 10,000 groups and tries again, waits longer between attempts during an outage, and runs one flush at a time. A group that fails five times while others are saved is dropped.",
+					"symbols": [
+						"createDrainer"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Health checks for a status page, from `@absolutejs/errors/health`: saving errors, lost errors, browser errors nobody collects, refused browser reports, request capture, alerts, source maps, other sinks, and a sudden rise in errors. Needs `@absolutejs/health` 0.6 or 0.7, an optional peer.",
+					"symbols": [
+						"createErrorsHealthChecks"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "An issue store, `prepare`, `onError` or `traceId` that throws no longer breaks a capture, a flush or a request.",
+					"symbols": [
+						"createErrorTracker",
+						"createDrainer",
+						"errorsPlugin"
+					]
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.12.5"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Use the installed Beacon CSP redaction for native browser reports so signed URLs, policy nonces and inline samples stay out of telemetry",
 					"symbols": [
 						"browserReportsEnvelope"
