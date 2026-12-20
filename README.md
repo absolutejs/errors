@@ -299,6 +299,46 @@ domain-specific grouping rules.
   blow process memory. Beyond the cap, older entries are evicted
   arbitrarily — the counters are approximate-by-design.
 
+## Health checks
+
+`@absolutejs/errors/health` gives a status page its checks, for
+[`@absolutejs/health`](https://github.com/absolutejs/health):
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createErrorsHealthChecks } from "@absolutejs/errors/health";
+
+const checker = createHealthChecker({ checks: createErrorsHealthChecks() });
+```
+
+| Check                    | Warns                                                                               | Fails                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `errors_storage`         | 1% of the issue store's writes failed, or one hasn't finished for a minute          | 3 in a row or half of them; at once for a refused password or missing tables |
+| `errors_lost`            | any error was dropped for good, in the last hour                                    | half of at least 20                                                          |
+| `errors_waiting`         | browser errors have waited a minute and no drainer has collected them               | after 5 minutes                                                              |
+| `errors_browser_reports` | the ingest endpoint broke, or half of at least 20 reports were turned away          | 3 in a row or half of them broke; never for reports turned away              |
+| `errors_capture`         | a request's error couldn't be captured                                              | 3 in a row or half of them                                                   |
+| `errors_alerts`          | `onIssue` threw or rejected                                                         | 3 in a row or half of them                                                   |
+| `errors_source_maps`     | a source map couldn't be read (a file without one is normal)                        | 3 in a row or half of them                                                   |
+| `errors_sinks`           | the audit log, the tracer or a custom fingerprint failed (each is judged by itself) | 3 in a row or half of them                                                   |
+| `errors_rate`            | at least 20 errors in 5 minutes, and 10 times the usual number                      | never                                                                        |
+
+All of them are for the team; `describe` can make one public. Everything records
+as it runs, quiet is never broken, and messages never hold projects, error text
+or anything else from a captured error. An app that throws errors is not a
+broken tracker: only `errors_rate` looks at how many there are, once it has seen
+10 minutes to compare with.
+
+Options: `windowMs` (5 min), `failAfter` (3), `warnShare` (0.01),
+`warnRefusedShare` (0.5), `warnRateTimes` (10), `stuckAfterMs` (1 min),
+`graceMs` (2 min after start, while a failing check passes with
+`observed.wouldBe`), `exclude`, `describe` and `group`. The log is per process:
+each instance reports what it saw itself.
+
+When the issue store is down, the drainer keeps up to 10,000 groups of browser
+errors and tries again, waiting up to 30 seconds between attempts. A group that
+fails five times while others are saved is dropped.
+
 ## License
 
 BSL-1.1 with a named carveout against hosted error-tracking SaaS

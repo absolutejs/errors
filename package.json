@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/errors",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "description": "Effect-native, Sentry-equivalent exception capture for the AbsoluteJS substrate. createErrorTracker decorates @absolutejs/audit + @absolutejs/telemetry + a durable issue store; capture() returns a CaptureOutcome with per-sink delivery state + typed (Data.TaggedError) failures — errors-as-values. Plus /ingest (coalescing buffer + Schema-validated endpoint + drainer for browser beacon payloads) and /symbolicate (source-map stack rewriting). No vendor lock-in.",
   "repository": {
     "type": "git",
@@ -40,6 +40,11 @@
       "import": "./dist/elysia.js",
       "default": "./dist/elysia.js"
     },
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js",
+      "default": "./dist/health.js"
+    },
     "./symbolicate": {
       "types": "./dist/symbolicate.d.ts",
       "import": "./dist/symbolicate.js",
@@ -67,7 +72,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/ingest.ts src/reporting.ts src/elysia.ts src/symbolicate.ts src/manifest.ts src/redaction.ts --outdir dist --sourcemap --target=bun --external @absolutejs/beacon --external @absolutejs/handoff --external effect --external @jridgewell/trace-mapping --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
+    "build": "rm -rf dist && bun build src/index.ts src/ingest.ts src/reporting.ts src/elysia.ts src/health.ts src/symbolicate.ts src/manifest.ts src/redaction.ts --outdir dist --sourcemap --target=bun --external @absolutejs/beacon --external @absolutejs/handoff --external effect --external @jridgewell/trace-mapping --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
     "test": "bun test tests/",
     "typecheck": "absolute typecheck",
     "format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -96,11 +101,15 @@
     "typebox": "^1.4.8"
   },
   "peerDependencies": {
+    "@absolutejs/health": ">=0.6.0 <0.8.0",
     "@jridgewell/trace-mapping": ">=0.3.31 <0.4",
     "effect": ">=3.22.0 <4",
     "elysia": "^2.0.0-rc.0"
   },
   "peerDependenciesMeta": {
+    "@absolutejs/health": {
+      "optional": true
+    },
     "@jridgewell/trace-mapping": {
       "optional": true
     },
@@ -111,6 +120,7 @@
   "devDependencies": {
     "@absolutejs/absolute": "0.20.0-beta.434",
     "@absolutejs/changelog": "^0.9.1",
+    "@absolutejs/health": "0.7.0",
     "@jridgewell/trace-mapping": "0.3.31",
     "@types/bun": "^1.3.14",
     "effect": "3.22.0",
