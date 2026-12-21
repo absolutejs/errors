@@ -8,6 +8,7 @@ import { createMemoryIssueStore, type StoredEvent } from "../src/index";
 import {
   createDrainer,
   createIngestEndpoint,
+  createRecentIdSet,
   createInMemoryEventBuffer,
   ingestRejectionStatus,
   type IngestRejection,
@@ -467,5 +468,42 @@ describe("createDrainer", () => {
     expect(result.failures).toBe(1);
     expect(errors).toEqual(["IssueStoreQueryError"]);
     await drainer.stop();
+  });
+});
+
+describe("event ids", () => {
+  const envelope = (ids: string[]) => ({
+    events: ids.map((id) => ({ id, message: "boom", name: "Error" })),
+    project: "web",
+    v: 1 as const,
+  });
+
+  test("an event id already accepted for the project is skipped", async () => {
+    const buffer = createInMemoryEventBuffer();
+    const endpoint = createIngestEndpoint({ buffer });
+    expect(
+      await Effect.runPromise(endpoint.ingest({ body: envelope(["a", "b"]) })),
+    ).toEqual({ accepted: 2, project: "web" });
+    expect(
+      await Effect.runPromise(
+        endpoint.ingest({ body: envelope(["a", "b", "c"]) }),
+      ),
+    ).toEqual({ accepted: 1, duplicates: 2, project: "web" });
+    expect(buffer.drain()[0]?.occurrences).toBe(3);
+  });
+
+  test("dedupe false counts every event; ids are remembered for a window", async () => {
+    const counted = createInMemoryEventBuffer();
+    const all = createIngestEndpoint({ buffer: counted, dedupe: false });
+    await Effect.runPromise(all.ingest({ body: envelope(["a"]) }));
+    await Effect.runPromise(all.ingest({ body: envelope(["a"]) }));
+    expect(counted.stats().events).toBe(2);
+
+    let now = 0;
+    const recent = createRecentIdSet({ clock: () => now, windowMs: 1_000 });
+    expect(recent.seen("a")).toBe(false);
+    expect(recent.seen("a")).toBe(true);
+    now = 1_000;
+    expect(recent.seen("a")).toBe(false);
   });
 });

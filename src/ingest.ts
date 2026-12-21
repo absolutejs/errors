@@ -180,6 +180,9 @@ export const createInMemoryEventBuffer = (
 // =============================================================================
 
 const BeaconEventSchema = Schema.Struct({
+  /** The sender's id for the event, so a batch resent after a lost reply
+   *  is counted once. */
+  id: Schema.optional(Schema.String.pipe(Schema.maxLength(64))),
   groupingKey: Schema.optional(Schema.String),
   name: Schema.String,
   message: Schema.String,
@@ -318,9 +321,49 @@ export type IngestOptions = {
    * buffering. Default true. Pass a function to replace the built-in policy.
    */
   redact?: boolean | ((event: BeaconEvent) => BeaconEvent);
+  /**
+   * Skips an event whose `id` was already accepted for the project, so a
+   * beacon batch resent after a lost reply isn't counted twice. Default: ids
+   * remembered in this process for 10 minutes (at most 100 000). Pass a
+   * shared `seen` when several processes ingest, or `false` to count every
+   * event. `seen` answers whether the key was seen and records it.
+   */
+  dedupe?: false | { seen: (key: string) => boolean | Promise<boolean> };
 };
 
-export type IngestAccepted = { project: string; accepted: number };
+export type IngestAccepted = {
+  project: string;
+  accepted: number;
+  /** Events skipped because their id was already accepted. */
+  duplicates?: number;
+};
+
+const DEDUPE_WINDOW_MS = 10 * 60_000;
+const DEDUPE_MAX_IDS = 100_000;
+
+/** Ids seen in the last `windowMs`, at most `maxIds` (oldest forgotten
+ *  first): the default ingest dedupe. */
+export const createRecentIdSet = (
+  options: { clock?: () => number; maxIds?: number; windowMs?: number } = {},
+) => {
+  const clock = options.clock ?? Date.now;
+  const windowMs = options.windowMs ?? DEDUPE_WINDOW_MS;
+  const maxIds = options.maxIds ?? DEDUPE_MAX_IDS;
+  /* Insertion order is age order. */
+  const seenAt = new Map<string, number>();
+  return {
+    seen: (key: string) => {
+      const now = clock();
+      for (const [oldest, at] of seenAt) {
+        if (now - at < windowMs && seenAt.size < maxIds) break;
+        seenAt.delete(oldest);
+      }
+      if (seenAt.has(key)) return true;
+      seenAt.set(key, now);
+      return false;
+    },
+  };
+};
 
 export type IngestRequest = {
   /** Parsed object, or a raw JSON string (which will be parsed). */
@@ -344,6 +387,10 @@ export const createIngestEndpoint = (
   const maxEvents = options.maxEvents ?? 1000;
   const clock = options.clock ?? Date.now;
   const decode = Schema.decodeUnknown(BeaconEnvelopeSchema);
+  const dedupe =
+    options.dedupe === false
+      ? undefined
+      : (options.dedupe ?? createRecentIdSet({ clock }));
   const redact =
     typeof options.redact === "function"
       ? options.redact
@@ -426,7 +473,15 @@ export const createIngestEndpoint = (
       }
 
       const now = clock();
+      let duplicates = 0;
       for (const rawEvent of envelope.events) {
+        if (dedupe && rawEvent.id !== undefined) {
+          const key = `${envelope.project}:${rawEvent.id}`;
+          if (yield* Effect.promise(async () => dedupe.seen(key))) {
+            duplicates += 1;
+            continue;
+          }
+        }
         const event = redact(rawEvent);
         const fingerprint = yield* Effect.promise(() =>
           computeFingerprint({
@@ -441,9 +496,14 @@ export const createIngestEndpoint = (
         options.buffer.push(toStored(event, envelope, fingerprint, now));
       }
 
-      recordSeenErrors("browser", envelope.events.length);
+      const accepted = envelope.events.length - duplicates;
+      recordSeenErrors("browser", accepted);
 
-      return { accepted: envelope.events.length, project: envelope.project };
+      return {
+        accepted,
+        project: envelope.project,
+        ...(duplicates > 0 ? { duplicates } : {}),
+      };
     }).pipe(
       Effect.tap(() =>
         Effect.sync(() => recordErrorsSuccess("ingest", "events")),
