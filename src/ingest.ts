@@ -26,6 +26,7 @@
 import { Cause, Data, Effect, Either, ParseResult, Schema } from "effect";
 import { computeFingerprint } from "./fingerprint";
 import {
+  errorsFailureKind,
   recordErrorsFailure,
   recordErrorsProblem,
   recordErrorsSuccess,
@@ -797,7 +798,10 @@ export const createDrainer = (options: DrainerOptions): Drainer => {
     if (held.length === 0 && buffer.stats().groups === 0) return;
     void Effect.runPromise(flush()).catch((error: unknown) => {
       recordErrorsFailure("storage", "browser", error);
-      console.error("[errors] flushing browser errors failed:", error);
+      // The driver's error can carry a host or user: log only its kind.
+      console.error(
+        `[errors] flushing browser errors failed: ${errorsFailureKind(error)}`,
+      );
     });
   }, intervalMs);
   // Don't keep the process alive solely for the drainer.

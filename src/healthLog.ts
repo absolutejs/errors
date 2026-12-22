@@ -25,6 +25,14 @@ export type ErrorsFailureKind =
   /** The database tables are missing or out of date. Lasts, as above. */
   | "not-set-up"
   | "rejected"
+  /** Writes keep colliding (serialization failures, deadlocks). */
+  | "conflict"
+  /** The database is out of disk space. */
+  | "full"
+  /** It answered with data the package can't use (a corrupt row). */
+  | "invalid"
+  /** The database only accepts reads (a replica, or read-only mode). */
+  | "readonly"
   | "error";
 
 export type ErrorsHealthEvent = {
@@ -161,7 +169,47 @@ const causesOf = (error: unknown) => {
   return chain;
 };
 
+const FAILURE_KINDS: ReadonlySet<string> = new Set<ErrorsFailureKind>([
+  "busy",
+  "conflict",
+  "credentials",
+  "down",
+  "error",
+  "full",
+  "invalid",
+  "not-set-up",
+  "readonly",
+  "rejected",
+  "timeout",
+]);
+
+/** The property a package sets on an error (or its cause) to say what kind of
+ *  failure it is, when only the package knows: a corrupt stored row is
+ *  "invalid". */
+export const ERRORS_FAILURE = "errorsFailure";
+
+/**
+ * An error that says its kind, for a store adapter to throw (or pass as
+ * `cause`). Only the name and the kind are read; the message never reaches the
+ * log.
+ */
+export const errorsFailure = (
+  kind: ErrorsFailureKind,
+  message = "Errors storage failed",
+  options: { cause?: unknown; name?: string } = {},
+): Error & { errorsFailure: ErrorsFailureKind } => {
+  const error = new Error(
+    message,
+    options.cause === undefined ? undefined : { cause: options.cause },
+  );
+  if (options.name) error.name = options.name;
+  return Object.assign(error, { errorsFailure: kind });
+};
+
 const kindOf = (error: unknown): ErrorsFailureKind => {
+  const hinted = read(error, ERRORS_FAILURE);
+  if (typeof hinted === "string" && FAILURE_KINDS.has(hinted))
+    return hinted as ErrorsFailureKind;
   const text = ["name", "code", "message"]
     .map((name) => read(error, name))
     .filter((part) => typeof part === "string")
@@ -182,6 +230,11 @@ const kindOf = (error: unknown): ErrorsFailureKind => {
     )
   )
     return "credentials";
+  if (state === "25006" || /read-only transaction/iu.test(text))
+    return "readonly";
+  if (state === "53100" || /ENOSPC|disk full|No space left/iu.test(text))
+    return "full";
+  if (/^(?:40001|40P01)$/u.test(state)) return "conflict";
   if (
     status === 429 ||
     /^53\w{3}$/u.test(state) ||
@@ -218,6 +271,74 @@ export const recordErrorsFailure = (
   key: string,
   error: unknown,
 ) => recordErrorsProblem(series, key, errorsFailureKind(error));
+
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  value instanceof Object && typeof Reflect.get(value, "then") === "function";
+
+/** Run one call to a dependency and record it: a thrown error by its kind,
+ *  anything else as a success. */
+export const recordErrorsCall = async <Result>(
+  series: ErrorsHealthSeries,
+  key: string,
+  call: () => Promise<Result> | Result,
+): Promise<Result> => {
+  try {
+    const result = await call();
+    recordErrorsSuccess(series, key);
+    return result;
+  } catch (error) {
+    recordErrorsFailure(series, key, error);
+    throw error;
+  }
+};
+
+/**
+ * Record every method call on a store in a series, keyed by the method, for a
+ * store adapter whose reads the package itself doesn't call. Methods run on
+ * the store itself; wrapping twice records once.
+ */
+export const watchErrorsCalls = <Target extends object>(
+  series: ErrorsHealthSeries,
+  target: Target,
+  options: { prefix?: string } = {},
+): Target => {
+  const prefix = options.prefix ?? "";
+  const marker = Symbol.for(`@absolutejs/errors/watched/${series}/${prefix}`);
+  if (Reflect.get(target, marker) === true) return target;
+  const stand: Target = Object.create(target);
+  return new Proxy(stand, {
+    get: (_stand, property) => {
+      if (property === marker) return true;
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function" || typeof property !== "string")
+        return value;
+      const key = `${prefix}${property}`;
+      return (...args: unknown[]) => {
+        let result: unknown;
+        try {
+          result = Reflect.apply(value, target, args);
+        } catch (error) {
+          recordErrorsFailure(series, key, error);
+          throw error;
+        }
+        if (!isThenable(result)) {
+          recordErrorsSuccess(series, key);
+          return result;
+        }
+        return Promise.resolve(result).then(
+          (resolved) => {
+            recordErrorsSuccess(series, key);
+            return resolved;
+          },
+          (error: unknown) => {
+            recordErrorsFailure(series, key, error);
+            throw error;
+          },
+        );
+      };
+    },
+  });
+};
 
 /** Note that something started; call the result when it is over. */
 export const startErrorsWait = (series: ErrorsHealthSeries) => {

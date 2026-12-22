@@ -339,6 +339,14 @@ When the issue store is down, the drainer keeps up to 10,000 groups of browser
 errors and tries again, waiting up to 30 seconds between attempts. A group that
 fails five times while others are saved is dropped.
 
+Store adapters record their own reads (issue lists, triage queries) with
+`watchErrorsCalls("storage", store, { prefix: "store." })` or `recordErrorsCall`,
+both from `@absolutejs/errors/health`. An adapter that knows what kind of failure
+an error is says so with `errorsFailure("invalid", message, { cause })`, for
+example for a stored row that can't be parsed. Failures are classified as
+refused credentials, missing tables, read-only, out of space, busy, colliding
+writes, timeout, unreachable or refused.
+
 ## License
 
 BSL-1.1 with a named carveout against hosted error-tracking SaaS

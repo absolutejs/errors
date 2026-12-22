@@ -5,6 +5,27 @@
 		{
 			"changes": [
 				{
+					"kind": "security",
+					"summary": "A failed browser-error flush logs only its failure kind, not the driver's error, which can carry a database host or user"
+				},
+				{
+					"kind": "added",
+					"summary": "Store adapters can record into the health log: recordErrorsCall, watchErrorsCalls, recordErrorsSuccess/Problem/Failure and errorsFailure(kind) hints (read through causes) are exported from @absolutejs/errors/health; new kinds invalid, readonly, full (53100, split out of busy) and conflict (40001, 40P01)",
+					"symbols": [
+						"watchErrorsCalls",
+						"recordErrorsCall",
+						"errorsFailure",
+						"errorsFailureKind",
+						"ErrorsFailureKind"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.13.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Beacon events may carry an id (at most 64 characters). The ingest endpoint skips an id it already accepted for the project, so a batch resent after a lost reply is counted once, and reports the skipped count as duplicates. By default ids are remembered in-process for 10 minutes (at most 100 000) via createRecentIdSet; pass a shared dedupe.seen when several processes ingest, or dedupe false to count every event. Servers before this strip the field, so beacons can send it to any version",
 					"symbols": [
