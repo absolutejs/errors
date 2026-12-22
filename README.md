@@ -311,17 +311,17 @@ import { createErrorsHealthChecks } from "@absolutejs/errors/health";
 const checker = createHealthChecker({ checks: createErrorsHealthChecks() });
 ```
 
-| Check                    | Warns                                                                               | Fails                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `errors_storage`         | 1% of the issue store's writes failed, or one hasn't finished for a minute          | 3 in a row or half of them; at once for a refused password or missing tables |
-| `errors_lost`            | any error was dropped for good, in the last hour                                    | half of at least 20                                                          |
-| `errors_waiting`         | browser errors have waited a minute and no drainer has collected them               | after 5 minutes                                                              |
-| `errors_browser_reports` | the ingest endpoint broke, or half of at least 20 reports were turned away          | 3 in a row or half of them broke; never for reports turned away              |
-| `errors_capture`         | a request's error couldn't be captured                                              | 3 in a row or half of them                                                   |
-| `errors_alerts`          | `onIssue` threw or rejected                                                         | 3 in a row or half of them                                                   |
-| `errors_source_maps`     | a source map couldn't be read (a file without one is normal)                        | 3 in a row or half of them                                                   |
-| `errors_sinks`           | the audit log, the tracer or a custom fingerprint failed (each is judged by itself) | 3 in a row or half of them                                                   |
-| `errors_rate`            | at least 20 errors in 5 minutes, and 10 times the usual number                      | never                                                                        |
+| Check                    | Warns                                                                                                                                            | Fails                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `errors_storage`         | 1% of the issue store's writes failed, or one hasn't finished for a minute                                                                       | 3 in a row or half of them; at once for a refused password or missing tables |
+| `errors_lost`            | any error was dropped for good, or browsers dropped events they couldn't send, in the last hour                                                  | half of at least 20; never for what browsers dropped                         |
+| `errors_waiting`         | browser errors have waited a minute and no drainer has collected them                                                                            | after 5 minutes                                                              |
+| `errors_browser_reports` | the ingest endpoint broke, half of at least 20 reports were turned away, or browsers say half of at least 20 sends failed before getting through | 3 in a row or half of them broke; never for what browsers report             |
+| `errors_capture`         | a request's error couldn't be captured                                                                                                           | 3 in a row or half of them                                                   |
+| `errors_alerts`          | `onIssue` threw or rejected                                                                                                                      | 3 in a row or half of them                                                   |
+| `errors_source_maps`     | a source map couldn't be read (a file without one is normal)                                                                                     | 3 in a row or half of them                                                   |
+| `errors_sinks`           | the audit log, the tracer or a custom fingerprint failed (each is judged by itself)                                                              | 3 in a row or half of them                                                   |
+| `errors_rate`            | at least 20 errors in 5 minutes, and 10 times the usual number                                                                                   | never                                                                        |
 
 All of them are for the team; `describe` can make one public. Everything records
 as it runs, quiet is never broken, and messages never hold projects, error text

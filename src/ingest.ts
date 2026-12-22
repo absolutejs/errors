@@ -30,6 +30,7 @@ import {
   recordErrorsFailure,
   recordErrorsProblem,
   recordErrorsSuccess,
+  recordBrowserDelivery,
   recordKeptErrors,
   recordSeenErrors,
   startErrorsWait,
@@ -201,16 +202,30 @@ const BeaconEventSchema = Schema.Struct({
   ),
 });
 
+/* What a browser couldn't deliver. The page keeps a failed batch and sends it
+ * again, but it holds only so much, and only it knows how often its sends
+ * failed: requests that never arrive leave no trace here. Bounded, because a
+ * browser can say anything. */
+const DeliveryCount = Schema.Int.pipe(Schema.between(0, 1_000_000));
+const BeaconDeliverySchema = Schema.Struct({
+  /** Events the page threw away because it could not send them in time. */
+  dropped: Schema.optional(DeliveryCount),
+  /** Sends that failed before this one got through. */
+  failedSends: Schema.optional(DeliveryCount),
+});
+
 const BeaconEnvelopeSchema = Schema.Struct({
   v: Schema.Literal(1),
   project: Schema.String,
   release: Schema.optional(Schema.String),
   environment: Schema.optional(Schema.String),
   events: Schema.Array(BeaconEventSchema),
+  delivery: Schema.optional(BeaconDeliverySchema),
 });
 
 export type BeaconEvent = typeof BeaconEventSchema.Type;
 export type BeaconEnvelope = typeof BeaconEnvelopeSchema.Type;
+export type BeaconDelivery = typeof BeaconDeliverySchema.Type;
 
 /**
  * Defense-in-depth redaction for an already schema-validated browser event.
@@ -499,6 +514,11 @@ export const createIngestEndpoint = (
 
       const accepted = envelope.events.length - duplicates;
       recordSeenErrors("browser", accepted);
+      // Counted only once the sender is authorized, so strangers can't fill it.
+      recordBrowserDelivery(
+        envelope.delivery?.dropped ?? 0,
+        envelope.delivery?.failedSends ?? 0,
+      );
 
       return {
         accepted,

@@ -5,6 +5,22 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Browsers can say what they couldn't deliver: an optional envelope `delivery` ({ dropped, failedSends }, each 0 to 1,000,000), counted only after authorization. `errors_lost` warns (never fails) when browsers dropped events, and `errors_browser_reports` warns when browsers say half of at least 20 sends failed before getting through (`warnFailedSendsShare`). New `BeaconDelivery` type.",
+					"symbols": [
+						"ErrorsHealthOptions",
+						"BeaconEnvelope",
+						"BeaconDelivery",
+						"createErrorsHealthChecks"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.14.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "security",
 					"summary": "A failed browser-error flush logs only its failure kind, not the driver's error, which can carry a database host or user"
 				},

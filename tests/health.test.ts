@@ -36,6 +36,7 @@ import {
   createDrainer,
   createInMemoryEventBuffer,
   createIngestEndpoint,
+  Unauthorized,
 } from "../src/ingest";
 import { symbolicateStack } from "../src/symbolicate";
 
@@ -365,6 +366,67 @@ describe("browser errors", () => {
       observed: { accepted: 21, refused: 20 },
       status: "pass",
     });
+  });
+
+  test("what browsers couldn't send warns, and never fails", async () => {
+    const endpoint = createIngestEndpoint({
+      authorize: ({ key }) =>
+        key === "k"
+          ? Effect.void
+          : Effect.fail(new Unauthorized({ reason: "bad-key" })),
+      buffer: createInMemoryEventBuffer(),
+    });
+    const send = (body: unknown, key = "k") =>
+      Effect.runPromise(Effect.either(endpoint.ingest({ body, key })));
+    const arrived = (delivery?: unknown) => ({
+      events: [{ message: "x", name: "Error" }],
+      project: "acme",
+      v: 1,
+      ...(delivery === undefined ? {} : { delivery }),
+    });
+    // A stranger's word counts for nothing.
+    await send(arrived({ dropped: 900, failedSends: 900 }), "wrong");
+    expect(await status("errors_lost")).toBe("pass");
+    expect(await status("errors_browser_reports")).toBe("pass");
+
+    await send(arrived({ dropped: 40, failedSends: 3 }));
+    expect(await run("errors_lost")).toMatchObject({
+      message: "Browsers dropped 40 events they couldn't send in the last hour",
+      observed: { droppedInBrowsers: 40, lost: 0 },
+      status: "warn",
+    });
+    // 9 arrived after 3 failures: retries on a bad connection are normal.
+    for (let index = 0; index < 8; index += 1) await send(arrived());
+    expect(await status("errors_browser_reports")).toBe("pass");
+    for (let index = 0; index < 9; index += 1)
+      await send(arrived({ failedSends: 2 }));
+    expect(await run("errors_browser_reports")).toMatchObject({
+      observed: { failedSends: 21 },
+      status: "warn",
+    });
+    expect((await run("errors_browser_reports")).message).toContain(
+      "of their sends failed before getting through",
+    );
+  });
+
+  test("a delivery note out of bounds is turned away", async () => {
+    const endpoint = createIngestEndpoint({
+      buffer: createInMemoryEventBuffer(),
+    });
+    const result = await Effect.runPromise(
+      Effect.either(
+        endpoint.ingest({
+          body: {
+            delivery: { dropped: -1 },
+            events: [{ message: "x", name: "Error" }],
+            project: "acme",
+            v: 1,
+          },
+        }),
+      ),
+    );
+    expect(result._tag).toBe("Left");
+    expect(await status("errors_lost")).toBe("pass");
   });
 
   test("an endpoint that breaks by itself fails", async () => {

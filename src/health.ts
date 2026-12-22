@@ -16,6 +16,8 @@ import type {
   HealthStatus,
 } from "@absolutejs/health";
 import {
+  browserDroppedSince,
+  browserSendsSince,
   errorsCounts,
   errorsHealthEvents,
   errorsWaitingSince,
@@ -65,6 +67,9 @@ export type ErrorsHealthOptions = {
   warnShare?: number;
   /** Share of browser reports turned away that warns. Default 0.5. */
   warnRefusedShare?: number;
+  /** Share of browser sends that failed before getting through (as browsers
+   *  report it) that warns. Default 0.5. */
+  warnFailedSendsShare?: number;
   /** How many times the usual number of errors warns. Default 10. */
   warnRateTimes?: number;
   /** Something unanswered for this long warns. Default 1 min. */
@@ -90,6 +95,7 @@ const DEFAULT_STUCK_MS = MINUTE;
 const DEFAULT_FAIL_AFTER = 3;
 const DEFAULT_WARN_SHARE = 0.01;
 const DEFAULT_WARN_REFUSED = 0.5;
+const DEFAULT_WARN_FAILED_SENDS = 0.5;
 const DEFAULT_WARN_RATE = 10;
 /* Half of them failing is broken, even when others get through. */
 const BROKEN_SHARE = 0.5;
@@ -154,6 +160,8 @@ export const createErrorsHealthChecks = (options: ErrorsHealthOptions = {}) => {
   const failAfter = options.failAfter ?? DEFAULT_FAIL_AFTER;
   const warnShare = options.warnShare ?? DEFAULT_WARN_SHARE;
   const warnRefused = options.warnRefusedShare ?? DEFAULT_WARN_REFUSED;
+  const warnFailedSends =
+    options.warnFailedSendsShare ?? DEFAULT_WARN_FAILED_SENDS;
   const warnRate = options.warnRateTimes ?? DEFAULT_WARN_RATE;
   const stuckAfterMs = options.stuckAfterMs ?? DEFAULT_STUCK_MS;
   const graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
@@ -285,23 +293,29 @@ export const createErrorsHealthChecks = (options: ErrorsHealthOptions = {}) => {
     },
     () => {
       const { failed, ok } = keptErrorsSince(now() - HOUR);
+      // Browsers say what they threw away when they couldn't reach us. A
+      // browser can say anything, so this warns and never fails.
+      const droppedInBrowsers = browserDroppedSince(now() - HOUR);
       const observed = {
+        droppedInBrowsers,
         kept: ok,
         lost: failed,
         lostPercent: percent(failed / Math.max(1, failed + ok)),
       };
-      if (failed === 0)
+      if (failed > 0)
         return verdict(
-          "pass",
-          "No errors were lost in the last hour",
+          failed + ok >= MANY_TO_JUDGE && failed >= ok ? "fail" : "warn",
+          `${plural(failed, "error")} lost in the last hour`,
+          observed,
+        );
+      if (droppedInBrowsers > 0)
+        return verdict(
+          "warn",
+          `Browsers dropped ${plural(droppedInBrowsers, "event")} they couldn't send in the last hour`,
           observed,
         );
 
-      return verdict(
-        failed + ok >= MANY_TO_JUDGE && failed >= ok ? "fail" : "warn",
-        `${plural(failed, "error")} lost in the last hour`,
-        observed,
-      );
+      return verdict("pass", "No errors were lost in the last hour", observed);
     },
   );
 
@@ -350,15 +364,33 @@ export const createErrorsHealthChecks = (options: ErrorsHealthOptions = {}) => {
       const refused = errorsCounts("ingest", "refused", since).failed;
       const accepted = errorsCounts("ingest", "events", since).ok;
       const share = refused / Math.max(1, refused + accepted);
-      const observed = { ...own.observed, accepted, refused };
+      // Sends that never arrived leave no trace here; only the browsers that
+      // got through later can say how many of theirs failed first.
+      const sends = browserSendsSince(since);
+      const failedShare = sends.failed / Math.max(1, sends.failed + sends.ok);
+      const observed = {
+        ...own.observed,
+        accepted,
+        failedSends: sends.failed,
+        refused,
+      };
+      if (refused + accepted >= MANY_TO_JUDGE && share >= warnRefused)
+        return verdict(
+          "warn",
+          `${percent(share)}% of reports from browsers were turned away in the last ${minutes}: check their key, project and format`,
+          observed,
+        );
+      if (
+        sends.failed + sends.ok >= MANY_TO_JUDGE &&
+        failedShare >= warnFailedSends
+      )
+        return verdict(
+          "warn",
+          `Browsers say ${percent(failedShare)}% of their sends failed before getting through in the last ${minutes}: check what sits in front of the ingest endpoint`,
+          observed,
+        );
 
-      return refused + accepted >= MANY_TO_JUDGE && share >= warnRefused
-        ? verdict(
-            "warn",
-            `${percent(share)}% of reports from browsers were turned away in the last ${minutes}: check their key, project and format`,
-            observed,
-          )
-        : verdict(own.status, own.message ?? "", observed);
+      return verdict(own.status, own.message ?? "", observed);
     },
   );
 
