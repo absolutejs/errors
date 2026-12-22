@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"rootDir": "/"
+	},
+	"exclude": [
+		"../.absolutejs/**/*",
+		"../**/generated/**/*",
+		"../build/**/*",
+		"../node_modules",
+		"../dist"
+	],
+	"extends": "/home/alexkahn/abs/errors-wt/tsconfig.json",
+	"include": [
+		"../src/**/*",
+		"../tests/**/*",
+		"../changelog/**/*",
+		"/home/alexkahn/abs/errors-wt/node_modules/@absolutejs/absolute/dist/types/style-module-shim.d.ts"
+	]
+}

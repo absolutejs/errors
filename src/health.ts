@@ -27,7 +27,20 @@ import {
   type ErrorsOrigin,
 } from "./healthLog";
 
-export { clearErrorsHealthLog, type ErrorsHealthEvent } from "./healthLog";
+export {
+  clearErrorsHealthLog,
+  ERRORS_FAILURE,
+  errorsFailure,
+  errorsFailureKind,
+  recordErrorsCall,
+  recordErrorsFailure,
+  recordErrorsProblem,
+  recordErrorsSuccess,
+  watchErrorsCalls,
+  type ErrorsFailureKind,
+  type ErrorsHealthEvent,
+  type ErrorsHealthSeries,
+} from "./healthLog";
 
 export type ErrorsHealthCheckName =
   | "errors_storage"
@@ -93,6 +106,10 @@ const LASTING: ReadonlySet<ErrorsHealthEvent["kind"]> = new Set([
 ] as const);
 const REASONS: Partial<Record<ErrorsFailureKind, string>> = {
   busy: ": it is turning requests away",
+  conflict: ": writes keep colliding",
+  full: ": it is out of space",
+  invalid: ": it returns data the package can't use",
+  readonly: ": it only accepts reads",
   credentials: ": the key or password is refused",
   down: ": it can't be reached",
   "not-set-up": ": its tables are missing or out of date",
