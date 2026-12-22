@@ -143,6 +143,24 @@ export const recordKeptErrors = (
   when = Date.now(),
 ) => count(KEPT, { failed: lost, ok: kept }, when);
 
+const DROPPED = "dropped:browser";
+const SENDS = "sends:browser";
+
+/** What a browser said it couldn't deliver, with the batch that did arrive:
+ *  events it dropped, and sends that failed before this one. */
+export const recordBrowserDelivery = (
+  dropped: number,
+  failedSends: number,
+  when = Date.now(),
+) => {
+  if (dropped > 0) count(DROPPED, { failed: dropped }, when);
+  count(SENDS, { failed: failedSends, ok: 1 }, when);
+};
+
+export const browserDroppedSince = (since: number) =>
+  countsSince(DROPPED, since).failed;
+export const browserSendsSince = (since: number) => countsSince(SENDS, since);
+
 /** Errors that happened, saved or not. */
 export const recordSeenErrors = (
   origin: ErrorsOrigin,
