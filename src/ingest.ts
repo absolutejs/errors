@@ -629,9 +629,19 @@ export const createDrainer = (options: DrainerOptions): Drainer => {
     // once. `times_seen` then reflects the sample count, not true occurrences.
     // Both bundled adapters implement recordCoalesced, so this is rare.
     return Effect.gen(function* () {
-      let last = yield* store.record(group.representative);
-      for (const sample of group.samples) last = yield* store.record(sample);
-      return last;
+      // The representative usually duplicates the newest sample. Retain
+      // transition flags from the first write even as later writes update the issue.
+      const [first, ...rest] = group.samples;
+      let result = yield* store.record(first ?? group.representative);
+      for (const sample of rest) {
+        const next = yield* store.record(sample);
+        result = {
+          ...next,
+          isNew: result.isNew || next.isNew,
+          isRegression: result.isRegression || next.isRegression,
+        };
+      }
+      return result;
     });
   };
 

@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Persist each sampled occurrence once and retain new or regressed alerts for record-only issue stores.",
+					"symbols": [
+						"createDrainer"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.14.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Validate retention and timer limits, isolate project keys, deduplicate at capacity, retain earlier event times and strip credentials from URL fields.",
 					"symbols": [
 						"createMemoryIssueStore"
