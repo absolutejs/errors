@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/errors",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Effect-native, Sentry-equivalent exception capture for the AbsoluteJS substrate. createErrorTracker decorates @absolutejs/audit + @absolutejs/telemetry + a durable issue store; capture() returns a CaptureOutcome with per-sink delivery state + typed (Data.TaggedError) failures — errors-as-values. Plus /ingest (coalescing buffer + Schema-validated endpoint + drainer for browser beacon payloads) and /symbolicate (source-map stack rewriting). No vendor lock-in.",
   "repository": {
     "type": "git",
@@ -17,7 +17,9 @@
   "license": "BUSL-1.1",
   "author": "Alex Kahn",
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "exports": {
     ".": {
@@ -60,7 +62,8 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "publishConfig": {
     "access": "public"
@@ -69,7 +72,8 @@
     "CHANGELOG.md",
     "README.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts src/ingest.ts src/reporting.ts src/elysia.ts src/health.ts src/symbolicate.ts src/manifest.ts src/redaction.ts --outdir dist --sourcemap --target=bun --external @absolutejs/beacon --external @absolutejs/handoff --external effect --external @jridgewell/trace-mapping --external elysia && tsc --project tsconfig.build.json && absolute-manifest emit",
