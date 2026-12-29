@@ -37,6 +37,8 @@ const redactUrl = (value: string): string => {
   try {
     const absolute = /^[a-z][a-z\d+.-]*:/i.test(value);
     const url = new URL(value, "https://errors.invalid");
+    url.username = "";
+    url.password = "";
     url.search = "";
     url.hash = "";
     return absolute ? url.toString() : `${url.pathname}`;

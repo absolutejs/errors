@@ -23,3 +23,11 @@ describe("@absolutejs/errors/redact", () => {
     expect(redact.redactTelemetryValue).toBe(redactTelemetryValue);
   });
 });
+
+test("URL fields discard embedded credentials along with the query and fragment", () => {
+  expect(
+    redactTelemetryValue({
+      url: "https://fixture:private@example.test/path?x=1#hash",
+    }),
+  ).toEqual({ url: "https://example.test/path" });
+});

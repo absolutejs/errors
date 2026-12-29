@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Validate retention and timer limits, isolate project keys, deduplicate at capacity, retain earlier event times and strip credentials from URL fields.",
+					"symbols": [
+						"createMemoryIssueStore"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.14.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline errors diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
