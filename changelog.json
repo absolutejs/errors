@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Review error capture, issue storage, browser ingest, drainers, health and source map wiring in Doctor.",
+					"symbols": [
+						"createErrorTracker"
+					]
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.14.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Persist each sampled occurrence once and retain new or regressed alerts for record-only issue stores.",
 					"symbols": [
