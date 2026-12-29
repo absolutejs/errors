@@ -372,3 +372,9 @@ Set `includeUserAgent: true` to retain bounded browser identification, and pass
 browser context. No member or session is inferred from the delivery request.
 Source URL, line and column are retained when supplied; absent attribution is
 explicitly marked unavailable. Raw event counts may include both delivery paths.
+
+### Retention and deduplication
+
+Use positive safe integers for tracker, memory store, sample, group, ID and source-map cache capacities. Use a positive integer window in milliseconds. Drainer intervals must fit a timer (1 through 2,147,483,647 ms). Ingest byte and event caps also accept zero. Invalid limits throw a RangeError at construction.
+
+From 0.14.2, a full ID cache checks duplicates before evicting a live key. Shared dedupe keys escape percent signs and colons in project names as `%25` and `%3A` respectively. Other projects retain the original key format. Coordinate upgrades across writers for affected names. A retry spanning the change can be counted again until old keys expire.

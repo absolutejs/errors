@@ -23,6 +23,7 @@
  * The endpoint, buffer, and drainer are framework-agnostic. Elysia mounting is
  * provided only by the combined `errorsPlugin` in `@absolutejs/errors/elysia`.
  */
+import { boundedCount } from "./limits";
 import { Cause, Data, Effect, Either, ParseResult, Schema } from "effect";
 import { computeFingerprint } from "./fingerprint";
 import {
@@ -102,14 +103,16 @@ export type InMemoryEventBufferOptions = {
 };
 
 const groupKey = (event: StoredEvent): string =>
-  `${event.project}\0${event.fingerprint}`;
+  JSON.stringify([event.project, event.fingerprint]);
 
 export const createInMemoryEventBuffer = (
   options: InMemoryEventBufferOptions = {},
 ): EventBuffer => {
-  const maxGroups = options.maxGroups ?? 10_000;
-  const maxSamples =
-    options.maxSamplesPerGroup ?? DEFAULT_MAX_SAMPLES_PER_GROUP;
+  const maxGroups = boundedCount("maxGroups", options.maxGroups ?? 10_000);
+  const maxSamples = boundedCount(
+    "maxSamplesPerGroup",
+    options.maxSamplesPerGroup ?? DEFAULT_MAX_SAMPLES_PER_GROUP,
+  );
   const groups = new Map<string, Accumulator>();
   let pendingEvents = 0;
   let droppedGroups = 0;
@@ -363,18 +366,25 @@ export const createRecentIdSet = (
   options: { clock?: () => number; maxIds?: number; windowMs?: number } = {},
 ) => {
   const clock = options.clock ?? Date.now;
-  const windowMs = options.windowMs ?? DEDUPE_WINDOW_MS;
-  const maxIds = options.maxIds ?? DEDUPE_MAX_IDS;
+  const windowMs = boundedCount(
+    "windowMs",
+    options.windowMs ?? DEDUPE_WINDOW_MS,
+  );
+  const maxIds = boundedCount("maxIds", options.maxIds ?? DEDUPE_MAX_IDS);
   /* Insertion order is age order. */
   const seenAt = new Map<string, number>();
   return {
     seen: (key: string) => {
       const now = clock();
       for (const [oldest, at] of seenAt) {
-        if (now - at < windowMs && seenAt.size < maxIds) break;
+        if (now - at < windowMs) break;
         seenAt.delete(oldest);
       }
       if (seenAt.has(key)) return true;
+      if (seenAt.size >= maxIds) {
+        const oldest = seenAt.keys().next().value;
+        if (oldest !== undefined) seenAt.delete(oldest);
+      }
       seenAt.set(key, now);
       return false;
     },
@@ -399,8 +409,8 @@ export type IngestEndpoint = {
 export const createIngestEndpoint = (
   options: IngestOptions,
 ): IngestEndpoint => {
-  const maxBytes = options.maxBytes ?? 512_000;
-  const maxEvents = options.maxEvents ?? 1000;
+  const maxBytes = boundedCount("maxBytes", options.maxBytes ?? 512_000, 0);
+  const maxEvents = boundedCount("maxEvents", options.maxEvents ?? 1000, 0);
   const clock = options.clock ?? Date.now;
   const decode = Schema.decodeUnknown(BeaconEnvelopeSchema);
   const dedupe =
@@ -492,7 +502,11 @@ export const createIngestEndpoint = (
       let duplicates = 0;
       for (const rawEvent of envelope.events) {
         if (dedupe && rawEvent.id !== undefined) {
-          const key = `${envelope.project}:${rawEvent.id}`;
+          // Escape only the project prefix so ordinary shared dedupe keys stay stable.
+          const projectKey = envelope.project
+            .replaceAll("%", "%25")
+            .replaceAll(":", "%3A");
+          const key = `${projectKey}:${rawEvent.id}`;
           if (yield* Effect.promise(async () => dedupe.seen(key))) {
             duplicates += 1;
             continue;
@@ -594,9 +608,16 @@ const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 30_000;
 
 export const createDrainer = (options: DrainerOptions): Drainer => {
-  const intervalMs = options.intervalMs ?? 500;
-  const maxSamples =
-    options.maxSamplesPerGroup ?? DEFAULT_MAX_SAMPLES_PER_GROUP;
+  const intervalMs = boundedCount(
+    "intervalMs",
+    options.intervalMs ?? 500,
+    1,
+    2147483647,
+  );
+  const maxSamples = boundedCount(
+    "maxSamplesPerGroup",
+    options.maxSamplesPerGroup ?? DEFAULT_MAX_SAMPLES_PER_GROUP,
+  );
   const { buffer, store } = options;
   const recordCoalesced = store.recordCoalesced;
 

@@ -12,6 +12,7 @@
  *
  * Optional peer: `@jridgewell/trace-mapping` (only needed for this subpath).
  */
+import { boundedCount } from "./limits";
 import { recordErrorsFailure, recordErrorsSuccess } from "./healthLog";
 import {
   AnyMap,
@@ -267,7 +268,7 @@ export const cachedSourceMapResolver = (
   resolve: SourceMapResolver,
   options: { max?: number } = {},
 ): SourceMapResolver => {
-  const max = options.max ?? 128;
+  const max = boundedCount("max", options.max ?? 128);
   const cache = new Map<string, Option.Option<SourceMapInput>>();
   return (file) =>
     Effect.gen(function* () {

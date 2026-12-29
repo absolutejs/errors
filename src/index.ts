@@ -22,6 +22,7 @@
  * A Promise edge (`captureException`) runs the effect for Promise-world
  * consumers; the Effect API (`capture`) is primary.
  */
+import { boundedCount } from "./limits";
 import type { HandoffSummary } from "@absolutejs/handoff";
 import { Data, Effect, Either, Option } from "effect";
 import {
@@ -734,8 +735,11 @@ export const createErrorTracker = (
   const fingerprintFn = options.fingerprint ?? defaultFingerprint;
   const clock = options.clock ?? Date.now;
   const project = options.project ?? "default";
-  const maxRecent = options.maxRecent ?? 100;
-  const maxFingerprints = options.maxFingerprints ?? 1000;
+  const maxRecent = boundedCount("maxRecent", options.maxRecent ?? 100);
+  const maxFingerprints = boundedCount(
+    "maxFingerprints",
+    options.maxFingerprints ?? 1000,
+  );
   const recent: CapturedError[] = [];
   const counters: ErrorTrackerMetrics = {
     byFingerprint: {},
@@ -1012,13 +1016,16 @@ const escalate = (current: IssueLevel, incoming: IssueLevel): IssueLevel =>
   SEVERITY_RANK[incoming] > SEVERITY_RANK[current] ? incoming : current;
 
 const issueKey = (project: string, fingerprint: string): string =>
-  `${project} ${fingerprint}`;
+  JSON.stringify([project, fingerprint]);
 
 export const createMemoryIssueStore = (
   options: MemoryIssueStoreOptions = {},
 ): IssueStore => {
-  const maxIssues = options.maxIssues ?? 10_000;
-  const maxEventsPerIssue = options.maxEventsPerIssue ?? 50;
+  const maxIssues = boundedCount("maxIssues", options.maxIssues ?? 10_000);
+  const maxEventsPerIssue = boundedCount(
+    "maxEventsPerIssue",
+    options.maxEventsPerIssue ?? 50,
+  );
   const issues = new Map<string, IssueRecord>();
   const events = new Map<string, StoredEvent[]>();
 
@@ -1075,6 +1082,7 @@ export const createMemoryIssueStore = (
       isRegression = existing.state === "resolved";
       issue = {
         ...existing,
+        firstSeen: Math.min(existing.firstSeen, group.firstSeen),
         lastSeen: Math.max(existing.lastSeen, group.lastSeen),
         level: escalate(existing.level, rep.level),
         state: isRegression ? "unresolved" : existing.state,
